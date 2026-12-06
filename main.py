@@ -266,9 +266,38 @@ class Canvas:
                 self.rect(xa, yy, xb - xa + 1, 1, colour)
 
 
+def glyph_bounds(ch):
+    """(min_x, max_x) of a glyph's strokes, or None if it draws nothing."""
+    strokes = STROKES.get(ch)
+    if not strokes:
+        return None
+    xs = [px for stroke in strokes if stroke for (px, py) in stroke]
+    if not xs:
+        return None
+    return (min(xs), max(xs))
+
+
+def glyph_advance(ch):
+    """Advance of one character, in grid units.
+
+    Proportional: a glyph advances its own drawn width plus a 3-unit
+    gap, so narrow glyphs (i, ., space) stop leaving the wide gaps a
+    fixed advance gave them. Glyphs are drawn shifted so their first
+    stroke starts at x=1, keeping the gap uniform.
+    """
+    if ch == ' ':
+        return 5
+    b = glyph_bounds(ch)
+    if b is None:
+        return 12
+    return (b[1] - b[0]) + 3
+
+
 def text_width(text, scale):
     """Advance of `text` at `scale` (scale 4 = 2 px per grid unit)."""
-    return len(text) * 6 * scale - scale
+    unit = scale / 2.0
+    total = sum(int(round(glyph_advance(ch) * unit)) for ch in text)
+    return total - int(round(2 * unit))
 
 
 def draw_text(cv, x, y, text, scale, colour):
@@ -279,19 +308,21 @@ def draw_text(cv, x, y, text, scale, colour):
     for ch in text:
         strokes = STROKES.get(ch)
         if strokes is None:
-            cx += int(round(12 * unit))
+            cx += int(round(glyph_advance(ch) * unit))
             continue
+        b = glyph_bounds(ch)
+        shift = 1 - b[0] if b else 0
         for stroke in strokes:
             if len(stroke) == 1:
                 px, py = stroke[0]
-                cv.disc(int(round(cx + px * unit)), int(round(y + py * unit)),
+                cv.disc(int(round(cx + (px + shift) * unit)), int(round(y + py * unit)),
                         max(1, thick // 2), colour)
             else:
                 for (ax, ay), (bx, by) in zip(stroke, stroke[1:]):
-                    cv.line(int(round(cx + ax * unit)), int(round(y + ay * unit)),
-                            int(round(cx + bx * unit)), int(round(y + by * unit)),
+                    cv.line(int(round(cx + (ax + shift) * unit)), int(round(y + ay * unit)),
+                            int(round(cx + (bx + shift) * unit)), int(round(y + by * unit)),
                             colour, thick)
-        cx += int(round(12 * unit))
+        cx += int(round(glyph_advance(ch) * unit))
     return cx
 
 
@@ -348,7 +379,7 @@ CHAT = [
     ('right', None, 'Mom is IN this chat', '2:43 AM'),
     ('left', 'Grandma', 'I know', '2:43 AM'),
     ('left', 'Mom', 'MOM.', '2:44 AM'),
-    ('left', 'Grandma', 'I said what I said', '2:44 AM'),
+    ('left', 'Grandma', 'the rice was dry too', '2:44 AM'),
 ]
 
 NAME_COLOURS = {'Grandma': (211, 47, 47), 'Mom': (25, 118, 210)}
